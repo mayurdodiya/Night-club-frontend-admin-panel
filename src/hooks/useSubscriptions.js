@@ -11,6 +11,7 @@ export function useSubscriptions() {
     subscriptionApi
       .list()
       .then((data) => setPlans(data.data || data.plans || data || []))
+      .catch(() => {})
       .finally(() => setLoading(false))
   }, [])
 
@@ -18,11 +19,23 @@ export function useSubscriptions() {
     load()
   }, [load])
 
-  async function updatePlan(id, amount) {
-    await subscriptionApi.update(id, { amount })
+  async function createPlan(payload) {
+    await subscriptionApi.create(payload)
+    toast.success('Plan created')
+    load()
+  }
+
+  async function updatePlan(id, payload) {
+    await subscriptionApi.update(id, typeof payload === 'object' ? payload : { amount: payload })
     toast.success('Plan updated')
     load()
   }
 
-  return { plans, loading, updatePlan, refetch: load }
+  async function deletePlan(id) {
+    await subscriptionApi.remove(id)
+    toast.success('Plan deleted')
+    load()
+  }
+
+  return { plans, loading, createPlan, updatePlan, deletePlan, refetch: load }
 }

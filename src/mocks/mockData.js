@@ -12,7 +12,7 @@ function paginate(items, page, limit) {
   }
 }
 
-export const mockAdmin = { email: 'admin@nightclub.dev', name: 'Demo Admin' }
+export const mockAdmin = { email: 'admin@infinight.com', name: 'Demo Admin' }
 
 export const mockVenues = [
   {

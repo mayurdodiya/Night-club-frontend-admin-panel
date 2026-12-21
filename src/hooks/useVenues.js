@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { venueApi } from '@/api/venueApi'
 import { toast } from '@/components/ui/toaster'
 
-export function useVenues(page, limit) {
+export function useVenues(page, limit, search = "") {
   const [rows, setRows] = useState([])
   const [total, setTotal] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -10,13 +10,14 @@ export function useVenues(page, limit) {
   const load = useCallback(() => {
     setLoading(true)
     venueApi
-      .list(page, limit)
+      .list(page, limit, search)
       .then((data) => {
         setRows(data.data || data.venues || data || [])
         setTotal(typeof data.total === 'number' ? data.total : null)
       })
+      .catch(() => {})
       .finally(() => setLoading(false))
-  }, [page, limit])
+  }, [page, limit, search])
 
   useEffect(() => {
     load()

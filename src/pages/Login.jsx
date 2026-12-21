@@ -57,7 +57,7 @@ export default function Login() {
           <input
             id="email"
             type="email"
-            placeholder="Email"
+            placeholder="admin@infinight.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             autoComplete="username"

@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { LayoutDashboard, Users, MapPin, CalendarDays, CreditCard, MessageSquare, LogOut } from 'lucide-react'
+import { LayoutDashboard, Users, MapPin, CalendarDays, CreditCard, MessageSquare, Tag, ClipboardList, Wallet, Bell, Smartphone, LogOut } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { BACKGROUNDS, BACKDROP_OPACITY, bgImage } from '@/lib/backgrounds'
 import { useAuth } from '@/context/AuthContext'
@@ -12,6 +12,11 @@ const links = [
   { to: '/events', label: 'Events', icon: CalendarDays },
   { to: '/subscriptions', label: 'Subscriptions', icon: CreditCard },
   { to: '/social-feed', label: 'Social Feed', icon: MessageSquare },
+  { to: '/offers', label: 'Offers', icon: Tag },
+  { to: '/enquiries', label: 'Enquiries', icon: ClipboardList },
+  { to: '/payments', label: 'Payments', icon: Wallet },
+  { to: '/notifications', label: 'Notifications', icon: Bell },
+  { to: '/app-content', label: 'App content', icon: Smartphone },
 ]
 
 export function Sidebar() {

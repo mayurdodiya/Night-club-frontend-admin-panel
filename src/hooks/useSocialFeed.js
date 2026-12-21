@@ -15,6 +15,7 @@ export function useSocialFeed(page, limit) {
         setPosts(data.data || data.posts || data || [])
         setTotal(typeof data.total === 'number' ? data.total : null)
       })
+      .catch(() => {})
       .finally(() => setLoading(false))
   }, [page, limit])
 

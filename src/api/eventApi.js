@@ -4,9 +4,13 @@ import { delay, mockDb, paginate } from '@/mocks/mockData'
 let nextMockId = 100
 
 export const eventApi = {
-  list: (page = 1, limit = 10) => {
-    if (USE_MOCK) return delay(paginate(mockDb.events, page, limit))
-    return client.get('/event/admin/list', { params: { page, limit } }).then((r) => r.data)
+  list: (page = 1, limit = 10, search = '') => {
+    if (USE_MOCK) {
+      const q = String(search).trim().toLowerCase()
+      const items = q ? mockDb.events.filter((x) => (x.name || '').toLowerCase().includes(q)) : mockDb.events
+      return delay(paginate(items, page, limit))
+    }
+    return client.get('/event/admin/list', { params: { page, limit, ...(search ? { search } : {}) } }).then((r) => r.data)
   },
   create: (payload) => {
     if (USE_MOCK) {
@@ -14,7 +18,7 @@ export const eventApi = {
       mockDb.events.unshift(event)
       return delay(event)
     }
-    return client.post('/event', payload).then((r) => r.data)
+    return client.post('/event', payload).then((r) => r.data.data ?? r.data)
   },
   update: (id, payload) => {
     if (USE_MOCK) {
@@ -22,7 +26,7 @@ export const eventApi = {
       if (idx !== -1) mockDb.events[idx] = { ...mockDb.events[idx], ...payload }
       return delay(mockDb.events[idx])
     }
-    return client.put(`/event/${id}`, payload).then((r) => r.data)
+    return client.put(`/event/${id}`, payload).then((r) => r.data.data ?? r.data)
   },
   remove: (id) => {
     if (USE_MOCK) {
@@ -37,6 +41,6 @@ export const eventApi = {
       if (idx !== -1) mockDb.events[idx].isFeatured = isFeatured
       return delay(mockDb.events[idx])
     }
-    return client.put(`/event/${id}/feature`, { isFeatured }).then((r) => r.data)
+    return client.put(`/event/${id}/feature`, { isFeatured }).then((r) => r.data.data ?? r.data)
   },
 }

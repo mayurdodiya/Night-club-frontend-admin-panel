@@ -10,6 +10,11 @@ import Venues from '@/pages/Venues'
 import Events from '@/pages/Events'
 import Subscriptions from '@/pages/Subscriptions'
 import SocialFeed from '@/pages/SocialFeed'
+import Offers from '@/pages/Offers'
+import Enquiries from '@/pages/Enquiries'
+import Payments from '@/pages/Payments'
+import Notifications from '@/pages/Notifications'
+import AppContent from '@/pages/AppContent'
 
 export default function App() {
   return (
@@ -25,6 +30,11 @@ export default function App() {
             <Route path="/events" element={<Events />} />
             <Route path="/subscriptions" element={<Subscriptions />} />
             <Route path="/social-feed" element={<SocialFeed />} />
+            <Route path="/offers" element={<Offers />} />
+            <Route path="/enquiries" element={<Enquiries />} />
+            <Route path="/payments" element={<Payments />} />
+            <Route path="/notifications" element={<Notifications />} />
+            <Route path="/app-content" element={<AppContent />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Routes>

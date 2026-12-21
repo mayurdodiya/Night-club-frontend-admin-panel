@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { toast } from '@/components/ui/toaster'
 
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
 
@@ -34,13 +35,21 @@ export function onUnauthorized(handler) {
   unauthorizedHandler = handler
 }
 
+export function errorMessage(error, fallback = 'Something went wrong') {
+  return error?.response?.data?.message || error?.message || fallback
+}
+
 client.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    const status = error.response?.status
+    const isLogin = error.config?.url?.includes('/auth/admin/login')
+    if (status === 401 && !isLogin) {
       clearToken()
       unauthorizedHandler?.()
     }
+    // Login shows its own message; callers can opt out with { silent: true }.
+    if (!isLogin && !error.config?.silent && status !== 401) toast.error(errorMessage(error))
     return Promise.reject(error)
   },
 )

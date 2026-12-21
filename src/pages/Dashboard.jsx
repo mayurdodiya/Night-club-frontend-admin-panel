@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { MapPin, CalendarDays, Users as UsersIcon, CreditCard, TrendingUp, Activity } from 'lucide-react'
+import { MapPin, CalendarDays, Users as UsersIcon, CreditCard, TrendingUp, Activity, Wallet, BadgeCheck } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { AreaChart, BarChart, DonutChart, RadarChart, MiniLineChart, Sparkline } from '@/components/shared/Charts'
+import { AreaChart, BarChart, DonutChart, Sparkline } from '@/components/shared/Charts'
 import { useCountUp } from '@/hooks/useCountUp'
 import { cn } from '@/lib/utils'
 import { BACKGROUNDS, BACKDROP_OPACITY, bgImage } from '@/lib/backgrounds'
@@ -11,6 +11,9 @@ import { venueApi } from '@/api/venueApi'
 import { eventApi } from '@/api/eventApi'
 import { userApi } from '@/api/userApi'
 import { subscriptionApi } from '@/api/subscriptionApi'
+import { USE_MOCK } from '@/api/client'
+import { statsApi } from '@/api/adminApi'
+import { Avatar } from '@/components/shared/Avatar'
 
 function extractTotal(data) {
   if (typeof data?.total === 'number') return data.total
@@ -20,17 +23,20 @@ function extractTotal(data) {
   return null
 }
 
+// `stat` is informational; real mode reads GET /admin/stats, `fetcher` is only used in mock mode.
 const CARDS = [
   { key: 'venues', label: 'Total Venues', icon: MapPin, accent: 'text-fuchsia-400', fetcher: () => venueApi.list(1, 1) },
   { key: 'events', label: 'Total Events', icon: CalendarDays, accent: 'text-violet-400', fetcher: () => eventApi.list(1, 1) },
   { key: 'users', label: 'Total Users', icon: UsersIcon, accent: 'text-blue-400', fetcher: () => userApi.list(1, 1) },
   { key: 'plans', label: 'Subscription Plans', icon: CreditCard, accent: 'text-amber-400', fetcher: () => subscriptionApi.list() },
+  { key: 'activeSubs', label: 'Active Subscriptions', icon: BadgeCheck, accent: 'text-emerald-400', realOnly: true },
+  { key: 'revenue', label: 'Revenue', icon: Wallet, accent: 'text-pink-400', prefix: '₹', realOnly: true },
 ]
 
 const RANGES = [
-  { key: '7d', label: '7 days', points: 7 },
-  { key: '30d', label: '30 days', points: 10 },
-  { key: '90d', label: '90 days', points: 12 },
+  { key: '7d', label: '7 days', points: 7, days: 7 },
+  { key: '30d', label: '30 days', points: 10, days: 30 },
+  { key: '90d', label: '90 days', points: 12, days: 90 },
 ]
 
 // Builds a stable growth curve that finishes at the real current total. The API exposes
@@ -52,7 +58,7 @@ function labelFor(i, points) {
   return `${daysAgo}d`
 }
 
-function StatCard({ label, total, loading, index, icon: Icon, accent, series }) {
+function StatCard({ label, total, loading, index, icon: Icon, accent, series, prefix = '' }) {
   const animated = useCountUp(total ?? 0)
   const trend = useMemo(() => {
     if (series.length < 2) return null
@@ -81,7 +87,7 @@ function StatCard({ label, total, loading, index, icon: Icon, accent, series }) 
             <div className="flex items-end justify-between gap-3">
               <div>
                 <span className="bg-club-gradient bg-clip-text text-3xl font-bold text-transparent">
-                  {total === null || total === undefined ? '—' : animated}
+                  {total === null || total === undefined ? '—' : `${prefix}${Number(animated).toLocaleString('en-IN')}`}
                 </span>
                 {trend !== null && (
                   <p className="mt-1 flex items-center gap-1 text-xs text-emerald-400">
@@ -102,52 +108,94 @@ function StatCard({ label, total, loading, index, icon: Icon, accent, series }) 
 
 export default function Dashboard() {
   const [totals, setTotals] = useState({})
+  const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [range, setRange] = useState('30d')
 
   useEffect(() => {
     let cancelled = false
-    Promise.all(
-      CARDS.map(({ key, fetcher }) =>
-        fetcher()
-          .then((data) => [key, extractTotal(data)])
-          .catch(() => [key, null]),
-      ),
-    ).then((entries) => {
-      if (cancelled) return
-      setTotals(Object.fromEntries(entries))
-      setLoading(false)
-    })
+    if (USE_MOCK) {
+      Promise.all(
+        CARDS.filter((c) => c.fetcher).map(({ key, fetcher }) =>
+          fetcher()
+            .then((data) => [key, extractTotal(data)])
+            .catch(() => [key, null]),
+        ),
+      ).then((entries) => {
+        if (cancelled) return
+        setTotals(Object.fromEntries(entries))
+        setLoading(false)
+      })
+    } else {
+      statsApi
+        .get()
+        .then((data) => {
+          if (cancelled) return
+          setStats(data)
+          const t = data.totals || {}
+          setTotals({
+            venues: t.venues,
+            events: t.events,
+            users: t.users,
+            plans: data.plans?.length ?? null,
+            activeSubs: t.activeSubscriptions,
+            revenue: t.revenue,
+          })
+        })
+        .catch(() => {})
+        .finally(() => !cancelled && setLoading(false))
+    }
     return () => {
       cancelled = true
     }
   }, [])
 
-  const points = RANGES.find((r) => r.key === range)?.points ?? 10
+  const days = RANGES.find((r) => r.key === range)?.days ?? 30
+  const visibleCards = CARDS.filter((c) => !c.realOnly || !USE_MOCK)
 
+  // Real mode: daily signups from the API (last 30 days).
+  const signups = useMemo(() => {
+    const list = (stats?.signupsByDay || []).slice(-days)
+    return list.map((r) => ({ label: r.date.slice(5), value: r.count }))
+  }, [stats, days])
+
+  const points = RANGES.find((r) => r.key === range)?.points ?? 10
   const seriesByKey = useMemo(() => {
     const out = {}
-    CARDS.forEach(({ key }, i) => {
-      out[key] = buildSeries(totals[key], points, i + 1)
-    })
+    if (USE_MOCK) {
+      CARDS.forEach(({ key }, i) => {
+        out[key] = buildSeries(totals[key], points, i + 1)
+      })
+    } else {
+      let run = (totals.users || 0) - signups.reduce((n, d) => n + d.value, 0)
+      out.users = signups.map((d) => ({ label: d.label, value: (run += d.value) }))
+    }
     return out
-  }, [totals, points])
+  }, [totals, points, signups])
 
   const distribution = useMemo(
     () =>
-      CARDS.map(({ key, label }) => ({
-        label: label.replace('Total ', '').replace('Subscription ', ''),
-        value: totals[key] ?? 0,
-      })).filter((d) => d.value > 0),
-    [totals],
+      [
+        ...CARDS.filter((c) => !c.realOnly).map(({ key, label }) => ({
+          label: label.replace('Total ', '').replace('Subscription ', ''),
+          value: totals[key] ?? 0,
+        })),
+        ...(stats ? [{ label: 'Posts', value: stats.totals?.posts ?? 0 }] : []),
+      ].filter((d) => d.value > 0),
+    [totals, stats],
   )
 
+  const planMix = useMemo(() => (stats?.subscribersByPlan || []).map((r) => ({ label: r.plan, value: r.count })), [stats])
+
   const activity = useMemo(() => {
+    if (!USE_MOCK) return signups
     const users = seriesByKey.users || []
     const events = seriesByKey.events || []
     if (!users.length) return events
     return users.map((u, i) => ({ label: u.label, value: u.value + (events[i]?.value ?? 0) }))
-  }, [seriesByKey])
+  }, [seriesByKey, signups])
+
+  const rangeLabel = RANGES.find((r) => r.key === range)?.label
 
   return (
     <div className="relative -m-6 p-6">
@@ -167,10 +215,7 @@ export default function Dashboard() {
           transition={{ duration: 0.4 }}
           className="relative mb-6 overflow-hidden rounded-xl border border-zinc-800"
         >
-          <div
-            className="h-36 bg-cover bg-center sm:h-44"
-            style={bgImage(BACKGROUNDS.dashboardHero)}
-          />
+          <div className="h-36 bg-cover bg-center sm:h-44" style={bgImage(BACKGROUNDS.dashboardHero)} />
           <div className="absolute inset-0 bg-gradient-to-r from-void/95 via-void/70 to-transparent" />
           <div className="absolute inset-0 flex flex-col justify-center gap-1 p-6">
             <span className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] text-fuchsia-400">
@@ -200,13 +245,14 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {CARDS.map(({ key, label, icon, accent }, i) => (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {visibleCards.map(({ key, label, icon, accent, prefix }, i) => (
             <StatCard
               key={key}
               label={label}
               icon={icon}
               accent={accent}
+              prefix={prefix}
               total={totals[key]}
               loading={loading}
               index={i}
@@ -216,31 +262,22 @@ export default function Dashboard() {
         </div>
 
         <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.15 }}
-            className="lg:col-span-2"
-          >
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.15 }} className="lg:col-span-2">
             <Card className="bg-surface/70 backdrop-blur-sm hover:translate-y-0">
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
-                  <CardTitle>Activity trend</CardTitle>
-                  <p className="mt-0.5 text-xs text-muted">Users and events combined</p>
+                  <CardTitle>{USE_MOCK ? 'Activity trend' : 'New signups'}</CardTitle>
+                  <p className="mt-0.5 text-xs text-muted">{USE_MOCK ? 'Users and events combined' : 'Verified members joining per day'}</p>
                 </div>
-                <span className="text-xs text-muted">{RANGES.find((r) => r.key === range)?.label}</span>
+                <span className="text-xs text-muted">{rangeLabel}</span>
               </CardHeader>
               <CardContent>
-                {loading ? <Skeleton className="h-[190px] w-full" /> : <AreaChart data={activity} valueLabel="activity" />}
+                {loading ? <Skeleton className="h-[190px] w-full" /> : <AreaChart data={activity} valueLabel="signups" />}
               </CardContent>
             </Card>
           </motion.div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.22 }}
-          >
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.22 }}>
             <Card className="h-full bg-surface/70 backdrop-blur-sm hover:translate-y-0">
               <CardHeader>
                 <CardTitle>Content mix</CardTitle>
@@ -254,18 +291,11 @@ export default function Dashboard() {
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.28 }}
-          >
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.28 }}>
             <Card className="bg-surface/70 backdrop-blur-sm hover:translate-y-0">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <div>
-                  <CardTitle>Records by type</CardTitle>
-                  <p className="mt-0.5 text-xs text-muted">Current totals across the platform</p>
-                </div>
-                <span className="text-xs text-muted">{RANGES.find((r) => r.key === range)?.label}</span>
+              <CardHeader>
+                <CardTitle>Records by type</CardTitle>
+                <p className="mt-0.5 text-xs text-muted">Current totals across the platform</p>
               </CardHeader>
               <CardContent>
                 {loading ? <Skeleton className="h-[190px] w-full" /> : <BarChart data={distribution} />}
@@ -273,86 +303,81 @@ export default function Dashboard() {
             </Card>
           </motion.div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.32 }}
-          >
-            <Card className="bg-surface/70 backdrop-blur-sm hover:translate-y-0">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <div>
-                  <CardTitle>Expense mix</CardTitle>
-                  <p className="mt-0.5 text-xs text-muted">Operational breakdown</p>
-                </div>
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.32 }}>
+            <Card className="h-full bg-surface/70 backdrop-blur-sm hover:translate-y-0">
+              <CardHeader>
+                <CardTitle>Subscribers by plan</CardTitle>
+                <p className="mt-0.5 text-xs text-muted">Active memberships</p>
               </CardHeader>
               <CardContent className="flex items-center justify-center py-3">
-                {loading ? <Skeleton className="h-[170px] w-full" /> : (
-                  <RadarChart
-                    data={[
-                      { label: 'Food', value: 64 },
-                      { label: 'Transport', value: 42 },
-                      { label: 'Music', value: 79 },
-                      { label: 'Staff', value: 58 },
-                      { label: 'Ops', value: 61 },
-                      { label: 'Marketing', value: 46 },
-                    ]}
-                    size={220}
-                  />
+                {loading ? (
+                  <Skeleton className="h-[170px] w-full" />
+                ) : planMix.length ? (
+                  <DonutChart data={planMix} />
+                ) : (
+                  <p className="py-10 text-sm text-muted">No active subscribers yet.</p>
                 )}
               </CardContent>
             </Card>
           </motion.div>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[1fr_1fr]">
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.36 }}
-          >
-            <Card className="bg-surface/70 backdrop-blur-sm hover:translate-y-0">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <div>
-                  <CardTitle>Income Dynamics</CardTitle>
-                  <p className="mt-0.5 text-xs text-muted">Monthly performance</p>
-                </div>
-                <span className="text-xs text-emerald-400">+$8,405</span>
-              </CardHeader>
-              <CardContent>
-                <MiniLineChart
-                  data={[2.3, 2.8, 2.6, 3.4, 3.1, 4.8, 4.2, 5.4]}
-                  accent="#38bdf8"
-                  labels={['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug']}
-                  height={110}
-                />
-              </CardContent>
-            </Card>
-          </motion.div>
+        {stats ? (
+          <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.36 }}>
+              <Card className="bg-surface/70 backdrop-blur-sm hover:translate-y-0">
+                <CardHeader>
+                  <CardTitle>Recent payments</CardTitle>
+                  <p className="mt-0.5 text-xs text-muted">Latest paid subscriptions</p>
+                </CardHeader>
+                <CardContent>
+                  {stats.recentPayments?.length ? (
+                    <ul className="divide-y divide-zinc-800/80">
+                      {stats.recentPayments.map((p) => (
+                        <li key={p.id || p._id} className="flex items-center justify-between py-2 text-sm">
+                          <span className="text-zinc-200">
+                            {p.user?.name || p.user?.phone || 'Member'} <span className="text-muted">· {p.planName}</span>
+                          </span>
+                          <span className="font-medium text-emerald-400">₹{p.amount}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="py-6 text-center text-sm text-muted">No payments yet.</p>
+                  )}
+                </CardContent>
+              </Card>
+            </motion.div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.4 }}
-          >
-            <Card className="bg-surface/70 backdrop-blur-sm hover:translate-y-0">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <div>
-                  <CardTitle>Expenses Dynamics</CardTitle>
-                  <p className="mt-0.5 text-xs text-muted">Monthly spending</p>
-                </div>
-                <span className="text-xs text-pink-400">$8,222</span>
-              </CardHeader>
-              <CardContent>
-                <MiniLineChart
-                  data={[3.4, 4.1, 3.6, 4.7, 3.9, 5.8, 5.2, 6.4]}
-                  accent="#d946ef"
-                  labels={['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug']}
-                  height={110}
-                />
-              </CardContent>
-            </Card>
-          </motion.div>
-        </div>
+            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 0.4 }}>
+              <Card className="bg-surface/70 backdrop-blur-sm hover:translate-y-0">
+                <CardHeader>
+                  <CardTitle>Recent members</CardTitle>
+                  <p className="mt-0.5 text-xs text-muted">Newest sign-ups</p>
+                </CardHeader>
+                <CardContent>
+                  {stats.recentUsers?.length ? (
+                    <ul className="divide-y divide-zinc-800/80">
+                      {stats.recentUsers.map((u) => (
+                        <li key={u.id || u._id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Avatar name={u.name} src={u.avatar} size="sm" />
+                            <span className="truncate text-zinc-200">{u.name || 'Member'}</span>
+                          </span>
+                          <span className="shrink-0 text-xs text-muted">
+                            {u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-IN') : ''}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="py-6 text-center text-sm text-muted">No members yet.</p>
+                  )}
+                </CardContent>
+              </Card>
+            </motion.div>
+          </div>
+        ) : null}
       </div>
     </div>
   )

@@ -452,7 +452,7 @@ export default function SocialFeed() {
                     ) : (
                       <div className="space-y-2">
                         {panelData.map((comment, index) => (
-                          <div key={comment.id || comment._id || index} className="rounded-md bg-elevated/70 px-3 py-2">
+                          <div key={comment.id || comment._id || index} className={cn('rounded-md bg-elevated/70 px-3 py-2', comment.isReply && 'ml-5 border-l-2 border-fuchsia-500/30')}>
                             <p className="text-xs font-medium text-zinc-200">{comment.user?.name || 'User'}</p>
                             <p className="mt-0.5 text-sm text-zinc-300">{comment.description}</p>
                           </div>
