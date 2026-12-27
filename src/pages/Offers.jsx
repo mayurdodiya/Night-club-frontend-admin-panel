@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
 import { DataTable } from '@/components/shared/DataTable'
 import { Pagination } from '@/components/shared/Pagination'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { ImageUploader } from '@/components/shared/ImageUploader'
+import { VenueSelect } from '@/components/shared/VenueSelect'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/toaster'
 import { uploadApi } from '@/api/uploadApi'
 import { offerApi } from '@/api/adminApi'
+import { venueApi } from '@/api/venueApi'
 import { usePagedList } from '@/hooks/usePagedList'
 import { cn } from '@/lib/utils'
 
@@ -59,8 +61,18 @@ function ResourceTab({ cfg }) {
   const [form, setForm] = useState({})
   const [confirmId, setConfirmId] = useState(null)
   const [saving, setSaving] = useState(false)
+  const isBanner = cfg.singular === 'banner'
+  // Venues for the "Linked venue" dropdown (home banners only).
+  const [venues, setVenues] = useState([])
+  useEffect(() => {
+    if (!isBanner) return
+    venueApi
+      .list(1, 100)
+      .then((d) => setVenues(d.data || []))
+      .catch(() => {})
+  }, [isBanner])
 
-  const blank = () => ({ ...Object.fromEntries(cfg.fields.map((f) => [f.key, ''])), image: [], sortOrder: '', isActive: true })
+  const blank = () => ({ ...Object.fromEntries(cfg.fields.map((f) => [f.key, ''])), image: [], sortOrder: '', isActive: true, venue: '' })
 
   function openCreate() {
     setEditingId(null)
@@ -75,6 +87,7 @@ function ResourceTab({ cfg }) {
       image: row.image ? [row.image] : [],
       sortOrder: row.sortOrder ?? '',
       isActive: row.isActive !== false,
+      venue: (row.venue && (row.venue._id || row.venue.id || row.venue)) || '',
     })
     setOpen(true)
   }
@@ -88,6 +101,8 @@ function ResourceTab({ cfg }) {
       image: form.image[0] || '',
       sortOrder: form.sortOrder === '' ? 0 : Number(form.sortOrder),
       isActive: form.isActive,
+      // Only banners can be linked to a venue ('' = not linked).
+      ...(isBanner ? { venue: form.venue || '' } : {}),
     }
     setSaving(true)
     try {
@@ -172,6 +187,29 @@ function ResourceTab({ cfg }) {
                 <Input id={`o-${f.key}`} placeholder={f.placeholder} value={form[f.key] ?? ''} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} />
               </div>
             ))}
+            {isBanner ? (
+              <div>
+                <Label htmlFor="o-venue">Linked venue</Label>
+                <VenueSelect
+                  id="o-venue"
+                  venues={venues}
+                  value={form.venue || ''}
+                  emptyLabel="No venue (opens the Venue tab with all venues)"
+                  onChange={(id) => {
+                    const v = venues.find((x) => (x.id || x._id) === id)
+                    // Fill the "Venue label" with the venue name only if it is still empty.
+                    setForm({ ...form, venue: id, venueLabel: form.venueLabel || (v ? v.name : '') })
+                  }}
+                />
+                {(() => {
+                  const sel = venues.find((x) => (x.id || x._id) === form.venue)
+                  if (sel && sel.isActive === false) {
+                    return <p className="mt-1 text-xs text-amber-400">This venue is inactive, so it is hidden in the app. Tapping this banner will not open it until you activate the venue.</p>
+                  }
+                  return <p className="mt-1 text-xs text-muted">When set, tapping this banner in the app opens that venue's page.</p>
+                })()}
+              </div>
+            ) : null}
             <ImageUploader value={form.image || []} onChange={(v) => setForm({ ...form, image: v.slice(-1) })} uploadFn={uploadApi.image} label="Image" />
             <div className="grid grid-cols-2 gap-3">
               <div><Label htmlFor="o-sort">Sort order</Label><Input id="o-sort" type="number" value={form.sortOrder ?? ''} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} /></div>
