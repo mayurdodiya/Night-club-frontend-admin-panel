@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
+import { Tooltip } from '@/components/ui/tooltip'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/components/ui/toaster'
 import { uploadApi } from '@/api/uploadApi'
@@ -51,6 +52,8 @@ const emptyForm = {
   statusLabel: 'OPEN NOW',
   slotsLeft: '',
   isFeatured: false,
+  isTrending: false,
+  isNearYou: false,
   isActive: true,
   sortOrder: '',
 }
@@ -120,7 +123,7 @@ export default function Venues() {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const limit = 10
-  const { rows, total, loading, createVenue, updateVenue, deleteVenue, setFeatured } = useVenues(page, limit, search)
+  const { rows, total, loading, createVenue, updateVenue, deleteVenue, setFeatured, setTrending, setNearYou } = useVenues(page, limit, search)
 
   const [formOpen, setFormOpen] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -175,6 +178,8 @@ export default function Venues() {
       statusLabel: row.statusLabel || '',
       slotsLeft: s(row.slotsLeft),
       isFeatured: !!row.isFeatured,
+      isTrending: !!row.isTrending,
+      isNearYou: !!row.isNearYou,
       isActive: row.isActive !== false,
       sortOrder: s(row.sortOrder),
     })
@@ -209,6 +214,8 @@ export default function Venues() {
       statusLabel: f.statusLabel,
       slotsLeft: num(f.slotsLeft),
       isFeatured: f.isFeatured,
+      isTrending: f.isTrending,
+      isNearYou: f.isNearYou,
       isActive: f.isActive,
       sortOrder: num(f.sortOrder),
     }
@@ -272,7 +279,68 @@ export default function Venues() {
     {
       key: 'isFeatured',
       header: 'Featured',
-      render: (row) => <Switch checked={!!row.isFeatured} onCheckedChange={(checked) => setFeatured(row.id || row._id, checked)} />,
+      render: (row) => {
+        // An inactive venue cannot be turned ON here; clicking explains why (a disabled switch could not).
+        const blocked = row.isActive === false && !row.isFeatured
+        return (
+          <Tooltip content={blocked ? 'Inactive venue. Make it Active first, then it can be Featured.' : ''}>
+            <Switch
+              checked={!!row.isFeatured}
+              className={blocked ? 'opacity-50 cursor-not-allowed' : undefined}
+              onCheckedChange={(checked) => (blocked ? toast.error('This venue is inactive. Make it Active first, then it can be Featured.') : setFeatured(row.id || row._id, checked))}
+            />
+          </Tooltip>
+        )
+      },
+    },
+    {
+      key: 'isTrending',
+      header: 'Trending',
+      render: (row) => (
+        <div className="flex flex-col items-start gap-1">
+          <Tooltip content={row.isActive === false && !row.isTrending ? 'Inactive venue. Make it Active first, then it can be added to Trending tonight.' : ''}>
+            <Switch
+              checked={!!row.isTrending}
+              className={row.isActive === false && !row.isTrending ? 'opacity-50 cursor-not-allowed' : undefined}
+              onCheckedChange={(checked) =>
+                row.isActive === false && !row.isTrending
+                  ? toast.error('This venue is inactive. Make it Active first, then it can be added to Trending tonight.')
+                  : setTrending(row.id || row._id, checked)
+              }
+              aria-label="Show in Trending tonight"
+            />
+          </Tooltip>
+          {row.isTrending && row.isActive === false ? (
+            <Tooltip content="Inactive venues are hidden in the app, so this one will not appear in Trending tonight until it is made Active.">
+              <span className="cursor-help text-[10px] font-medium leading-tight text-amber-400">Hidden — inactive</span>
+            </Tooltip>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'isNearYou',
+      header: "Don't miss",
+      render: (row) => {
+        const blocked = row.isActive === false && !row.isNearYou
+        return (
+          <div className="flex flex-col items-start gap-1">
+            <Tooltip content={blocked ? 'Inactive venue. Make it Active first, then it can be added to Don\'t miss.' : ''}>
+              <Switch
+                checked={!!row.isNearYou}
+                className={blocked ? 'opacity-50 cursor-not-allowed' : undefined}
+                onCheckedChange={(checked) => (blocked ? toast.error('This venue is inactive. Make it Active first, then it can be added to Don\'t miss.') : setNearYou(row.id || row._id, checked))}
+                aria-label="Show in Don&apos;t miss"
+              />
+            </Tooltip>
+            {row.isNearYou && row.isActive === false ? (
+              <Tooltip content="Inactive venues are hidden in the app, so this one will not appear in Don&apos;t miss until it is made Active.">
+                <span className="cursor-help text-[10px] font-medium leading-tight text-amber-400">Hidden — inactive</span>
+              </Tooltip>
+            ) : null}
+          </div>
+        )
+      },
     },
     {
       key: 'isActive',
@@ -407,10 +475,34 @@ export default function Venues() {
 
             <div className="flex flex-wrap gap-6">
               <label className="flex items-center gap-2 text-sm text-zinc-300">
-                <Switch checked={form.isFeatured} onCheckedChange={(v) => set({ isFeatured: v })} /> Featured
+                <Tooltip content={!form.isActive ? 'Turn Active on first, then this venue can be Featured.' : ''}>
+                  <Switch
+                    checked={form.isFeatured}
+                    className={!form.isActive ? 'opacity-50 cursor-not-allowed' : undefined}
+                    onCheckedChange={(v) => (!form.isActive ? toast.error('This venue is inactive. Turn Active on first, then it can be Featured.') : set({ isFeatured: v }))}
+                  />
+                </Tooltip> Featured
               </label>
               <label className="flex items-center gap-2 text-sm text-zinc-300">
-                <Switch checked={form.isActive} onCheckedChange={(v) => set({ isActive: v })} /> Active (visible in app)
+                <Tooltip content={!form.isActive ? 'Turn Active on first, then this venue can be added to Trending tonight.' : ''}>
+                  <Switch
+                    checked={form.isTrending}
+                    className={!form.isActive ? 'opacity-50 cursor-not-allowed' : undefined}
+                    onCheckedChange={(v) => (!form.isActive ? toast.error('This venue is inactive. Turn Active on first, then it can be added to Trending tonight.') : set({ isTrending: v }))}
+                  />
+                </Tooltip> Show in "Trending tonight" (Home)
+              </label>
+              <label className="flex items-center gap-2 text-sm text-zinc-300">
+                <Tooltip content={!form.isActive ? 'Turn Active on first, then this venue can be added to Don\'t miss.' : ''}>
+                  <Switch
+                    checked={form.isNearYou}
+                    className={!form.isActive ? 'opacity-50 cursor-not-allowed' : undefined}
+                    onCheckedChange={(v) => (!form.isActive ? toast.error('This venue is inactive. Turn Active on first, then it can be added to Don\'t miss.') : set({ isNearYou: v }))}
+                  />
+                </Tooltip> Show in "Don&apos;t miss" (Home)
+              </label>
+              <label className="flex items-center gap-2 text-sm text-zinc-300">
+                <Switch checked={form.isActive} onCheckedChange={(v) => set(v ? { isActive: true } : { isActive: false, isFeatured: false, isTrending: false, isNearYou: false })} /> Active (visible in app)
               </label>
             </div>
 

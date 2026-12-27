@@ -47,5 +47,19 @@ export function useVenues(page, limit, search = "") {
     load()
   }
 
-  return { rows, total, loading, createVenue, updateVenue, deleteVenue, setFeatured, refetch: load }
+  // Home "Trending tonight" on/off. Sends only this one field, so nothing else on the venue changes.
+  async function setTrending(id, isTrending) {
+    await venueApi.update(id, { isTrending })
+    toast.success(isTrending ? 'Added to Trending tonight' : 'Removed from Trending tonight')
+    load()
+  }
+
+  // Home "Don\'t miss" on/off (only this one field is sent).
+  async function setNearYou(id, isNearYou) {
+    await venueApi.update(id, { isNearYou })
+    toast.success(isNearYou ? 'Added to Don\'t miss' : 'Removed from Don\'t miss')
+    load()
+  }
+
+  return { rows, total, loading, createVenue, updateVenue, deleteVenue, setFeatured, setTrending, setNearYou, refetch: load }
 }

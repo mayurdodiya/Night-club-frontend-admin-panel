@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
+import { Tooltip } from '@/components/ui/tooltip'
 import { toast } from '@/components/ui/toaster'
 import { uploadApi } from '@/api/uploadApi'
 import { venueApi } from '@/api/venueApi'
@@ -177,9 +178,19 @@ export default function Events() {
     {
       key: 'isFeatured',
       header: 'Featured',
-      render: (row) => (
-        <Switch checked={!!row.isFeatured} onCheckedChange={(checked) => setFeatured(row.id || row._id, checked)} />
-      ),
+      render: (row) => {
+        // An inactive event cannot be turned ON here; clicking explains why (a disabled switch could not).
+        const blocked = row.isActive === false && !row.isFeatured
+        return (
+          <Tooltip content={blocked ? 'Inactive event. Make it Active first, then it can be Featured.' : ''}>
+            <Switch
+              checked={!!row.isFeatured}
+              className={blocked ? 'opacity-50 cursor-not-allowed' : undefined}
+              onCheckedChange={(checked) => (blocked ? toast.error('This event is inactive. Make it Active first, then it can be Featured.') : setFeatured(row.id || row._id, checked))}
+            />
+          </Tooltip>
+        )
+      },
     },
     {
       key: 'actions',
@@ -323,8 +334,8 @@ export default function Events() {
             <TagInput label="Amenities" value={form.amenities} onChange={(amenities) => set({ amenities })} placeholder="Valet, Live DJ... (Enter to add)" />
             <TagInput label="Offers" value={form.offers} onChange={(offers) => set({ offers })} placeholder="Early bird 20% off... (Enter to add)" />
             <div className="flex flex-wrap gap-6">
-              <label className="flex items-center gap-2 text-sm text-zinc-300"><Switch checked={form.isFeatured} onCheckedChange={(v) => set({ isFeatured: v })} /> Featured</label>
-              <label className="flex items-center gap-2 text-sm text-zinc-300"><Switch checked={form.isActive} onCheckedChange={(v) => set({ isActive: v })} /> Active (visible in app)</label>
+              <label className="flex items-center gap-2 text-sm text-zinc-300"><Tooltip content={!form.isActive ? 'Turn Active on first, then this event can be Featured.' : ''}><Switch checked={form.isFeatured} className={!form.isActive ? 'opacity-50 cursor-not-allowed' : undefined} onCheckedChange={(v) => (!form.isActive ? toast.error('This event is inactive. Turn Active on first, then it can be Featured.') : set({ isFeatured: v }))} /></Tooltip> Featured</label>
+              <label className="flex items-center gap-2 text-sm text-zinc-300"><Switch checked={form.isActive} onCheckedChange={(v) => set(v ? { isActive: true } : { isActive: false, isFeatured: false })} /> Active (visible in app)</label>
             </div>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setFormOpen(false)}>
